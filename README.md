@@ -6,7 +6,7 @@
 
 # precision
 
-@Precision decorator to define fixed or adaptive decimal precision for numeric values.
+@Precision decorator to define fixed or adaptive precision for numbers and dates.
 
 *This documentation was written by an artificial intelligence and may contain errors or approximations.
 It has not yet been fully reviewed by a human. If anything seems unclear or incomplete,
@@ -20,197 +20,58 @@ npm i @itrocks/precision
 
 ## Usage
 
-`@itrocks/precision` provides a property decorator `@Precision()` that lets you
-describe how many decimal places should be used when displaying or formatting a
-numeric property.
-
-The decorator itself does not perform any rounding. Instead, it stores
-metadata (minimum and maximum number of fraction digits) that other parts of
-the framework – or your own code – can use to format values consistently.
-
-You can read this metadata using the helper function `precisionOf`, for
-instance to configure number formatting in a UI or reporting layer.
-
-### Minimal example
+Apply `@Precision` to a property. A single argument fixes the display precision. Two arguments set the minimum
+display precision and the maximum precision for display and storage. Subclasses inherit the decorated precision.
 
 ```ts
-import { Precision } from '@itrocks/precision'
+import { Day, Minute, Precision } from '@itrocks/precision'
 
-class Product {
-  // Price with exactly 2 decimal places (e.g. 10.00, 19.95)
-  @Precision(2)
-  price = 0
+class Appointment
+{
+	@Precision(0, 2)
+	cost = 0
+
+	@Precision(Minute)
+	starts = new Date()
+
+	@Precision(Day, Minute)
+	ends?: Date
 }
 ```
 
-Here, the `price` property is marked as having a precision of 2 decimal
-places. Any formatter that reads the decorator metadata can make sure values
-are displayed accordingly.
+With a value of `12.5`, the cost displays one decimal place. A start at midnight displays `00:00` after the date.
+An end at midnight displays the date alone. Both times display `09:00` at nine o'clock.
 
-### Complete example with formatting
+### Dates in it.rocks
 
-This package is typically used together with other `@itrocks/*` components
-that know how to read the precision metadata and format numbers. The following
-example shows a simplified, standalone usage:
+Use the string constants `Day`, `Hour`, `Minute`, `Second` and `Millisecond` in order from coarsest to finest.
+An undecorated `Date` has the same precision as `@Precision(Day)`.
 
-```ts
-import type { ObjectOrType } from '@itrocks/class-type'
-import { Precision, precisionOf } from '@itrocks/precision'
+The [core transformers](https://github.com/itrocks-ts/core-transformers) use the local date format.
+The [MySQL maintainer](https://github.com/itrocks-ts/mysql-maintainer) derives the column type from the maximum.
 
-class InvoiceLine {
-  // Quantity with up to 3 decimal places (e.g. 1, 1.5, 1.375)
-  @Precision(0, 3)
-  quantity = 0
+| Precision                     | Midnight    | 09:00       | 09:12:34.567 | MySQL         |
+| ----------------------------- | ----------- | ----------- | ------------ | ------------- |
+| `Day`                         | Date only   | Date only   | Date only    | `DATE`        |
+| `Day, Hour`                   | Date only   | `9h`        | `9h`         | `DATETIME`    |
+| `Day, Minute`                 | Date only   | `09:00`     | `09:13`      | `DATETIME`    |
+| `Day, Second`                 | Date only   | `09:00`     | `09:12:35`   | `DATETIME`    |
+| `Day, Millisecond`            | Date only   | `09:00`     | `09:12:34.567` | `DATETIME(3)` |
+| `Minute`                      | `00:00`     | `09:00`     | `09:13`      | `DATETIME`    |
 
-  // Unit price with exactly 2 decimal places
-  @Precision(2)
-  unitPrice = 0
-}
+Time components follow the date. With an adaptive range, non-zero seconds require `HH:MM:SS` and non-zero
+milliseconds require `HH:MM:SS.MMM`. A fixed precision includes trailing zeroes.
 
-function formatNumber<T extends object>(
-  value: number,
-  type: ObjectOrType<T>,
-  property: keyof T
-): string {
-  const precision = precisionOf(type, property)
-
-  return value.toLocaleString('en-US', {
-    minimumFractionDigits: precision.minimum,
-    maximumFractionDigits: precision.maximum
-  })
-}
-
-const line = new InvoiceLine()
-line.quantity  = 1.375
-line.unitPrice = 19.9
-
-// "1.375" (up to 3 decimals)
-const quantityText  = formatNumber(line.quantity, InvoiceLine, 'quantity')
-
-// "19.90" (fixed 2 decimals)
-const unitPriceText = formatNumber(line.unitPrice, InvoiceLine, 'unitPrice')
-```
-
-In real applications, you will usually rely on helpers provided by
-`@itrocks/core-transformers` or similar packages, which already integrate
-`precisionOf` when generating HTML inputs or formatting numeric values.
+Input and storage round to the nearest maximum unit, rounding halfway values upwards. For example, `23:30` at
+hour precision becomes midnight the next day. Day precision keeps the local calendar day.
 
 ## API
 
-### `const WHOLE: PrecisionType`
-
-Default precision used when no `@Precision()` decorator is found on a
-property.
-
-It represents whole numbers, with both `minimum` and `maximum` fraction
-digits equal to `0`.
-
-#### Shape
-
-- `minimum: number` – minimum number of fraction digits (here `0`).
-- `maximum: number` – maximum number of fraction digits (here `0`).
-
-You normally do not use `WHOLE` directly; it is mainly useful if you need a
-constant describing integer precision or want to replicate the default
-behaviour of `precisionOf`.
-
----
-
-### `interface PrecisionType`
-
-Represents the precision configuration stored by the decorator.
-
-#### Properties
-
-- `minimum: number` – minimum number of fraction digits to display.
-- `maximum: number` – maximum number of fraction digits to display.
-
----
-
-### `function Precision<T extends object>(minimum: number, maximum?: number): DecorateCaller<T>`
-
-Property decorator used to declare the decimal precision of a numeric field.
-
-#### Parameters
-
-- `minimum` – minimum number of fraction digits.
-- `maximum` *(optional)* – maximum number of fraction digits. If omitted,
-  the `maximum` is set to the same value as `minimum`, resulting in a fixed
-  number of decimal places.
-
-#### Return value
-
-- `DecorateCaller<T>` – function from `@itrocks/decorator/property` used by the
-  TypeScript decorator system. In practice, you just apply `@Precision()` on a
-  property and do not call this function directly.
-
-#### Examples
-
-```ts
-class Account {
-  // Exactly 2 decimals (e.g. 100.00)
-  @Precision(2)
-  balance = 0
-
-  // Between 0 and 4 decimals (e.g. 3, 3.1, 3.1416)
-  @Precision(0, 4)
-  interestRate = 0
-}
-```
-
----
-
-### `function precisionOf<T extends object>(target: ObjectOrType<T>, property: KeyOf<T>): PrecisionType`
-
-Retrieves the precision configuration attached to a given property through the
-`@Precision()` decorator.
-
-If the property is not decorated, it returns `WHOLE`, meaning an integer
-precision (`minimum = 0`, `maximum = 0`).
-
-#### Parameters
-
-- `target` – the class (e.g. `InvoiceLine`) or instance (`new InvoiceLine()`) that
-  owns the property.
-- `property` – the name of the property whose precision you want to read.
-
-#### Return value
-
-- `PrecisionType` – object containing `minimum` and `maximum` fraction digits.
-
-#### Example
-
-```ts
-import type { ObjectOrType } from '@itrocks/class-type'
-import { Precision, precisionOf } from '@itrocks/precision'
-
-class Measure {
-  @Precision(0, 3)
-  length = 0
-}
-
-function getPrecision<T extends object>(
-  type: ObjectOrType<T>,
-  property: keyof T
-): { min: number; max: number } {
-  const { minimum, maximum } = precisionOf(type, property)
-  return { min: minimum, max: maximum }
-}
-
-// { min: 0, max: 3 }
-const lengthPrecision = getPrecision(Measure, 'length')
-```
-
-## Typical use cases
-
-- Mark numeric properties in your domain models with the expected number of
-  decimal places for consistent formatting across your application.
-- Configure how numbers are displayed in forms, tables and reports by reading
-  precision metadata instead of hard‑coding formatting rules.
-- Integrate with transformer libraries (such as `@itrocks/core-transformers`)
-  so that HTML inputs and outputs automatically respect the declared
-  precision.
-- Distinguish between integers and decimal quantities at the model level
-  without changing the underlying TypeScript type (`number`).
-- Centralize formatting rules close to your data model using decorators,
-  keeping UI and persistence layers simpler.
+- `Precision(minimum, maximum?)` accepts two numeric digit counts or two `DateUnit` constants. Omitting `maximum`
+  sets it to `minimum`. A mixed pair throws a `TypeError`. A reversed date range throws a `RangeError`.
+- `precisionOf(target, property)` reads the declared bounds on a class or instance. For an undecorated property,
+  it uses the [reflected type](https://github.com/itrocks-ts/reflect). A `Date` defaults to `Day` for both bounds,
+  including optional dates with no value. Numbers default to `WHOLE` with both bounds set to `0`.
+- `NumberPrecision` holds numeric `minimum` and `maximum` bounds. `DatePrecision` holds `DateUnit` bounds.
+- `roundDate(value, unit)` returns the rounded local date without mutating the input. Millisecond precision
+  returns the original date.

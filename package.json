@@ -4,10 +4,12 @@
 		"email": "baptiste@pillot.fr"
 	},
 	"dependencies": {
+		"@itrocks/class-file": "latest",
 		"@itrocks/class-type": "latest",
-		"@itrocks/decorator": "latest"
+		"@itrocks/decorator": "latest",
+		"@itrocks/reflect": "latest"
 	},
-	"description": "@Precision decorator to define fixed or adaptive decimal precision for numeric values",
+	"description": "@Precision decorator to define fixed or adaptive precision for numbers and dates",
 	"devDependencies": {
 		"typescript": "^7.0"
 	},
@@ -25,6 +27,8 @@
 	"keywords": [
 		"adaptive",
 		"backend",
+		"date",
+		"datetime",
 		"decimal",
 		"decorator",
 		"fixed",
@@ -46,5 +50,5 @@
 	"scripts": {
 		"build": "tsc"
 	},
-	"version": "0.2.2"
+	"version": "0.3.0"
 }
